@@ -14,6 +14,8 @@ description: 从 macOS 本机提取微信视频号（Channels）原视频为可�
 5. **加密规则**：视频号只加密前 `131072` 字节。算法是微信官方 WASM `WxIsaac64(seed)` 生成 131072 字节密钥流 → `reverse()` → 与密文 XOR。seed 存在本地 IndexedDB 的 `finder:videoCache:` 记录里，按 `encfilekey` 匹配。
 6. **一次性密钥流**：同一视频每次请求可能用不同密钥流，但 128KB 之后全是明文且内容一致。因此用配对 seed 解密本地缓存块得到正确头部，再与下载流从 128KB 起的明文拼接，即得完整 mp4。
 7. **不要用 computer-use 操作微信**：用户可能明确禁止；全程被动等待微信自身请求即可。
+8. **必须有「本机 Mac 微信客户端播放一次目标视频」这个前提**：手机微信或 WorkBuddy 预览面板的流量不经过本机代理，均无请求可抓；微信窗口异常/黑屏时也无法触发。播放后本机 IndexedDB 会新增一条 `finder:videoCache:` 记录（含 `seed` 和 `encfilekey`），这是解密的关键。
+9. **自动连播会抓错视频**：视频号播放完会自动切到下一条，抓包时可能先抓到别的 `20302` 请求。务必用 `extract.sh` 第 4 个参数按目标 `encfilekey` 前缀精确等待，避免解错对象；目标 `encfilekey` 可从播放后 IndexedDB 的最新记录获取。
 
 ## 前置条件（一次性）
 
@@ -31,12 +33,32 @@ CA 装到用户 login keychain 即可，无需 sudo；用完可 `security delete
 ## 一键执行
 
 ```bash
-bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh "/path/to/output.mp4" 45 9090
+# extract.sh <输出路径> <最长等待秒数> <端口> [目标 encfilekey 前缀]
+bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh "/path/to/output.mp4" 90 9090
 ```
 
-脚本会自动：停 Shadowrocket → 起 mitmdump + `mitm_addon.py` → 设置系统代理 → 被动等待 45 秒 → 下载并用 `decrypt.py` 解密拼接 → 恢复代理/VPN/关闭 mitmdump。
+脚本会自动：停 Shadowrocket → 起 mitmdump + `mitm_addon.py` → 设置系统代理 → 被动等待 → 下载并用 `decrypt.py` 解密拼接 → 恢复代理/VPN/关闭 mitmdump。
 
-**等待期间让用户自己在微信中打开/播放这条视频号视频**（不要通过 computer-use 操作微信）。
+**必要配合**：启动后请用户自己在**这台 Mac 的微信客户端**里打开并播放这条视频号视频（可用「文件传输助手」把 `weixin.qq.com/sph/...` 发到电脑微信后点开）。不要用 computer-use 操作微信；手机微信或右侧预览面板打开无效。
+
+**防串视频（推荐）**：若微信开着自动连播，先用一次播放让 IndexedDB 写入目标记录，取出其 `encfilekey` 前 40 字符作为第 4 参数：
+
+```bash
+# 查看最新缓存记录（createTime / seed / encfilekey / videoKey）
+python3 - <<'PY'
+import sys, time
+sys.path.insert(0, "$HOME/.workbuddy/skills/wechat-channels-video-extract/scripts")
+import decrypt
+for r in sorted(decrypt.find_indexeddb_records(), key=lambda x: x["createTime"], reverse=True)[:5]:
+    print(time.strftime("%H:%M:%S", time.localtime(r["createTime"]/1000)), r["seed"], r["encfilekey"][:40])
+PY
+
+# 按目标 encfilekey 精确等待（不会被自动连播的下一条视频干扰）
+bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh \
+  "/path/to/output.mp4" 120 9090 "Cvvj5Ix3eewQsFvYyicia1JxkoojhO1"
+```
+
+抓到匹配请求后，脚本会立即下载并解密，不用等满超时。实测案例：`weixin.qq.com/sph/AyrEHHki8U`（Seulsshine · 维斯塔潘乐高）按此方式得到 14.38s / 1,378,627 字节完整 mp4。
 
 ## 手动分步（需要精细控制时）
 

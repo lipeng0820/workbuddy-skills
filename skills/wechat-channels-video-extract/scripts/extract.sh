@@ -7,6 +7,7 @@ SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 OUT="${1:-$HOME/Desktop/finder_video.mp4}"
 WAIT="${2:-45}"
 PORT="${3:-9090}"
+TARGET_EK="${4:-}"   # optional encfilekey prefix to wait for (avoids autoplay next video)
 URLS_FILE="/tmp/finder_urls_$$.jsonl"
 MITM_LOG="/tmp/finder_mitm_$$.log"
 ENC_FILE="/tmp/finder_enc_$$.mp4"
@@ -48,17 +49,36 @@ for s in "${SERVICES[@]}"; do
 done
 
 echo "[4/5] Waiting up to ${WAIT}s for a Finder video request (play the video in WeChat yourself)..."
+pick_record() {
+  python3 - "$URLS_FILE" "$TARGET_EK" <<'PY'
+import json, sys
+path, target = sys.argv[1], sys.argv[2]
+recs = []
+try:
+    for line in open(path, encoding="utf-8"):
+        if line.strip():
+            recs.append(json.loads(line))
+except FileNotFoundError:
+    pass
+if target:
+    recs = [r for r in recs if r.get("encfilekey", "").startswith(target)]
+if recs:
+    print(json.dumps(recs[-1], ensure_ascii=False))
+PY
+}
+REC=""
 for ((i=0; i<WAIT; i++)); do
-  if [ -s "$URLS_FILE" ]; then break; fi
+  REC="$(pick_record)"
+  if [ -n "$REC" ]; then break; fi
   sleep 1
 done
-if [ ! -s "$URLS_FILE" ]; then
-  echo "No Finder 20302 request captured. Play the video inside WeChat and retry." >&2
+if [ -z "$REC" ]; then
+  echo "No matching Finder 20302 request captured${TARGET_EK:+ for encfilekey prefix $TARGET_EK}. Play the video inside WeChat and retry." >&2
   exit 1
 fi
 
-URL="$(tail -1 "$URLS_FILE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["url"])')"
-EK="$(tail -1 "$URLS_FILE" | python3 -c 'import sys,json; print(json.load(sys.stdin)["encfilekey"])')"
+URL="$(echo "$REC" | python3 -c 'import sys,json; print(json.load(sys.stdin)["url"])')"
+EK="$(echo "$REC" | python3 -c 'import sys,json; print(json.load(sys.stdin)["encfilekey"])')"
 echo "    Captured encfilekey: ${EK:0:40}..."
 
 echo "[5/5] Downloading encrypted stream and decrypting..."

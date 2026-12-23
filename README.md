@@ -43,6 +43,20 @@ cp -R skills/<skill-name> ~/.workbuddy/skills/
 cp -R templates/skill-template ~/.workbuddy/skills/<new-skill-name>
 ```
 
+## 视频号提取 Skill 使用要点
+
+`wechat-channels-video-extract` 依赖一个**必要前提**：必须在**这台 Mac 的微信客户端**里实际打开并播放一次目标视频（手机微信或 WorkBuddy 预览面板不走本机代理）。播放后本机 IndexedDB 会写入该视频的 `seed` 与 `encfilekey`，脚本才能解密。
+
+```bash
+cp -R skills/wechat-channels-video-extract ~/.workbuddy/skills/
+bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh \
+  ~/Desktop/video.mp4 90 9090 [目标 encfilekey 前缀]
+```
+
+- 脚本自动临时停 Shadowrocket VPN、设置系统代理、被动抓包、解密并恢复环境；不用 computer-use 操作微信，不录屏、不用手机。
+- 若微信开着自动连播，可能先抓到下一条视频：先从播放后 IndexedDB 最新记录取目标 `encfilekey` 前 40 字符，作为第 4 个参数精确等待（详见该 Skill 的 `SKILL.md`）。
+- 已实测通过两条不同视频：淘宝闪购 × 李诞（86s）与 Seulsshine × 维斯塔潘乐高（14s）。
+
 ## 合规说明
 
 各 Skill 仅用于个人合法授权场景；涉及抓包/隐私工具时请遵循对应平台服务条款，用完及时清理临时证书与代理设置。
