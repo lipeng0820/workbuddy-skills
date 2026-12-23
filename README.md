@@ -54,8 +54,30 @@ bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh \
 ```
 
 - 脚本自动临时停 Shadowrocket VPN、设置系统代理、被动抓包、解密并恢复环境；不用 computer-use 操作微信，不录屏、不用手机。
-- 若微信开着自动连播，可能先抓到下一条视频：先从播放后 IndexedDB 最新记录取目标 `encfilekey` 前 40 字符，作为第 4 个参数精确等待（详见该 Skill 的 `SKILL.md`）。
-- 已实测通过两条不同视频：淘宝闪购 × 李诞（86s）与 Seulsshine × 维斯塔潘乐高（14s）。
+- **先起抓包脚本，再首次播放**：已缓存视频重播可能不再发 CDN 请求。
+- 未传第 4 参数时自动优先选取「本机已有 seed」的请求；若微信自动连播串视频，可从播放后 IndexedDB 最新记录取目标 `encfilekey` 前 40 字符作为第 4 参数精确等待（详见该 Skill 的 `SKILL.md`）。
+
+**已实测通过的案例**
+
+| 视频 | 时长 / 大小 | 解密路径 |
+|---|---|---|
+| 淘宝闪购 × 李诞 年终回馈季 | 86.06s / 6.29 MB | 本地缓存块解密头 + 下载流明文拼接 |
+| Seulsshine × 维斯塔潘乐高 | 14.38s / 1.38 MB | 直接解密下载流 |
+
+**离线自测**（验证 WASM 密钥流与 XOR 链路，不依赖微信/抓包）：
+
+```bash
+bash skills/wechat-channels-video-extract/scripts/selftest.sh
+```
+
+**排障速查**
+
+| 现象 | 原因与处理 |
+|---|---|
+| 等待超时无 `20302` 请求 | 不是在 Mac 微信客户端播放；或视频已缓存、重播不发请求；或 VPN 隧道未停 |
+| 抓到别的视频 | 自动连播串流，传目标 `encfilekey` 前缀作为第 4 参数 |
+| `No matching seed found` | 未在本机微信首次播放该视频，IndexedDB 无 seed；先播放再抓 |
+| 解密后无 `ftyp` | seed 与加密流不配对，确认 URL 与 seed 来自同一次播放 |
 
 ## 合规说明
 

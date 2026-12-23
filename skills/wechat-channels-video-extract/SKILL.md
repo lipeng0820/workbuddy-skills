@@ -77,6 +77,15 @@ bash ~/.workbuddy/skills/wechat-channels-video-extract/scripts/extract.sh \
 6. 用 `ffprobe` 验证时长/编码，并 `ffmpeg` 抽帧确认画面与目标视频一致。
 7. 恢复：关闭系统代理、`kill` mitmdump、`scutil --nc start <UUID>`。
 
+## 通用性保障与离线自测
+
+- **自动选流**：未传 `TARGET_EK` 时，`extract.sh` 会优先选取「本机 IndexedDB 中已有 seed」的视频请求，避免自动连播串到别的视频；传了 `TARGET_EK` 则严格按该前缀等待。
+- **两种解密路径均兼容**：若当前请求的 seed 能直接解开下载流则直接解密；否则自动用配对 seed 解开本地预下载块取正确头部，再与下载流 128KB 后的明文拼接。
+- **离线自测**（无需微信、无需抓包，验证 WASM → 密钥流 → XOR 链路）：
+  ```bash
+  bash <skill>/scripts/selftest.sh
+  ```
+
 ## 关键路径
 
 - IndexedDB seed 索引：`~/Library/Containers/com.tencent.xinWeChat/Data/Documents/app_data/radium/web/profiles/*/IndexedDB/weixin_xworker_0.indexeddb.leveldb/*`

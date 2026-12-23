@@ -109,7 +109,13 @@ def main():
     if args.seed:
         candidates = [{"seed": str(args.seed), "videoKey": "", "encfilekey": ek}] + candidates
     if not candidates:
-        print("No matching seed found in IndexedDB. Pass --seed explicitly.", file=sys.stderr)
+        print(
+            "No matching seed found in IndexedDB for this encfilekey.\n"
+            "Make sure the video was played at least once in the Mac WeChat client "
+            "(with capture running) so the seed is written to local IndexedDB, "
+            "or pass --seed <decode_key> explicitly.",
+            file=sys.stderr,
+        )
         sys.exit(2)
 
     with tempfile.TemporaryDirectory() as tmpdir:

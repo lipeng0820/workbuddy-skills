@@ -50,9 +50,9 @@ done
 
 echo "[4/5] Waiting up to ${WAIT}s for a Finder video request (play the video in WeChat yourself)..."
 pick_record() {
-  python3 - "$URLS_FILE" "$TARGET_EK" <<'PY'
+  python3 - "$URLS_FILE" "$TARGET_EK" "$SCRIPTS" <<'PY'
 import json, sys
-path, target = sys.argv[1], sys.argv[2]
+path, target, scripts = sys.argv[1], sys.argv[2], sys.argv[3]
 recs = []
 try:
     for line in open(path, encoding="utf-8"):
@@ -62,6 +62,14 @@ except FileNotFoundError:
     pass
 if target:
     recs = [r for r in recs if r.get("encfilekey", "").startswith(target)]
+else:
+    # Autoplay may capture other videos first; prefer a record whose seed is known locally.
+    sys.path.insert(0, scripts)
+    import decrypt
+    known = {r["encfilekey"][:40] for r in decrypt.find_indexeddb_records()}
+    matched = [r for r in recs if r.get("encfilekey", "")[:40] in known]
+    if matched:
+        recs = matched
 if recs:
     print(json.dumps(recs[-1], ensure_ascii=False))
 PY
